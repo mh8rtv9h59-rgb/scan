@@ -6,6 +6,8 @@
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <title>Сканер билетов</title>
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <script src="https://telegram.org/js/telegram-web-app.js?65"></script>
 <style>
 :root {
@@ -27,6 +29,7 @@ body {
 header { min-height: 44px; }
 header strong { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 header span { color: var(--mute); font-size: 15px; font-variant-numeric: tabular-nums; }
+#note { padding: 9px 14px; border-radius: 14px; background: var(--warn); color: #1f1400; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
 
 main {
   flex: 1; min-height: 0; overflow-y: auto; border-radius: 22px; padding: 22px 20px;
@@ -44,8 +47,8 @@ ul:empty { display: none; }
 #rest li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid rgb(127 127 140 / .35); font-size: 16px; }
 #rest li span:last-child { flex: none; opacity: .8; }
 
-/* Цвет заливки означает итог: зелёный вошёл, красный не пускать, жёлтый проверить. Пока решения нет, карточка тёмная. */
-main[data-tone="ok"] #big { font-size: 22px; color: var(--ok); }
+/* Цвет заливки означает итог: зелёный вошёл, красный не пускать, жёлтый проверить. Пока бот не ответил, карточка тёмная. */
+main[data-tone="ok"] #big, main[data-tone="go"] #big { font-size: 22px; color: var(--ok); }
 main[data-tone="ok"] #info { color: var(--mute); }
 main[data-tone="in"] { background: var(--ok); color: #04200f; }
 main[data-tone="bad"] { background: var(--bad); color: #fff; }
@@ -75,6 +78,7 @@ button:disabled { opacity: .55; transform: none; }
 </head>
 <body>
 <header><strong id="title">Сканер билетов</strong><span id="foot"></span></header>
+<p id="note" role="status" hidden></p>
 <main id="card" data-tone="idle" aria-live="assertive">
   <svg id="aim" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" aria-hidden="true">
     <path d="M8 34V20A12 12 0 0 1 20 8h14M86 8h14a12 12 0 0 1 12 12v14M112 86v14a12 12 0 0 1-12 12H86M34 112H20a12 12 0 0 1-12-12V86"/>
@@ -90,8 +94,10 @@ button:disabled { opacity: .55; transform: none; }
 
 <script>
 /*
- * Сканер билетов, открывается внутри Telegram. Данных о гостях и ключей здесь нет: страница открывает камеру Telegram,
+ * Сканер билетов, открывается внутри Telegram. В самой странице данных о гостях и ключей нет: она открывает камеру Telegram,
  * отправляет код билета боту и рисует экран, который он прислал. Кто смотрит, бот узнаёт из подписи Telegram (initData).
+ * Чтобы у двери не ждать, билеты ближайшей вечеринки бот присылает при запуске. Они лежат только в памяти, пока сканер открыт:
+ * карточка появляется сразу, а бот проверяет билет следом. Решает всегда бот: дважды по одному билету он не впустит.
  * s в адресе: номер развёртывания Google Apps Script, где живёт бот.
  */
 (() => {
@@ -99,10 +105,19 @@ button:disabled { opacity: .55; transform: none; }
   const W = window.Telegram && window.Telegram.WebApp;
   const $ = id => document.getElementById(id);
   const bot = (/[?&]s=([\w-]+)/.exec(location.search) || [])[1];
-  const TICKET = /[?&]start=(t_[A-Z0-9]+_\d+_[0-9a-f]{12})(?:&|$)/;
-  const DOING = { check: 'Проверяю…', in: 'Отмечаю…', all: 'Отмечаю…', un: 'Отменяю…' };
+  const TICKET = /[?&]start=(t_([A-Z0-9]+)_(\d+)_([0-9a-f]{12}))(?:&|$)/;
+  const MARK = /^(in|all|un)$/;
   const FAILED = { check: 'Билет не проверен', in: 'Вход не подтверждён', all: 'Вход не подтверждён', un: 'Отмена не подтверждена' };
-  let ticket = '', busy = false, counted = false;
+  let list = {}, listAt = 0;     // билеты в памяти (бронь: карточки гостей) и когда мы их просили
+  let cur = {};                  // билет, который сейчас на экране
+  let aiming = false;            // открыта камера
+  let shown = '', shownAt = 0;   // что нарисовано и когда
+  let sent = 0, counted = 0;     // запросы идут по номерам: поздний ответ на старый запрос не перебивает свежий
+  let flying = 0;                // сколько отметок бот ещё не подтвердил
+  const marks = {}, mixed = {};  // то же по каждой брони и были ли там две отметки сразу
+  const last = {};               // бронь: ответам на запросы до этого номера о ней верить нельзя
+  const entering = {};           // билет или вся бронь, где мы нажали «Впустить», а бот ещё записывает: кого впускаем
+  const later = [];              // отказы по прошлым гостям, когда на экране уже следующий
 
   const since = v => W.isVersionAtLeast(v);
   const safely = fn => { try { fn(); } catch (e) { /* старый Telegram, обойдёмся */ } };
@@ -110,90 +125,207 @@ button:disabled { opacity: .55; transform: none; }
   const el = (tag, text) => { const x = document.createElement(tag); x.textContent = text || ''; return x; };
 
   /** Спрашивает бота. Оборвавшийся запрос молча повторяет один раз: бот узнаёт повтор и дважды никого не отмечает. */
-  async function ask(a) {
-    const body = JSON.stringify({ init: W.initData, a: a, t: ticket });
+  async function ask(a, t) {
+    const no = ++sent, body = JSON.stringify({ init: W.initData, a: a, t: t || '' });
     for (let again = true; ; again = false) {
       const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 20000);
+      let v = null;
       try {
-        const r = await fetch('https://script.google.com/macros/s/' + bot + '/exec?scan=1', { method: 'POST', body: body, signal: stop.signal });
-        return await r.json();
+        const r = await fetch('https://script.google.com/macros/s/' + bot + '/exec?scan=1', { method: 'POST', body: body, signal: stop.signal, keepalive: MARK.test(a) });
+        v = await r.json();
       } catch (e) {
         if (!again || stop.signal.aborted) return { error: 'Нет связи с ботом. Проверьте интернет и нажмите «Повторить».' };
       } finally { clearTimeout(timer); }
+      if (v) { learn(v, no, a); return v; }
       await new Promise(go => setTimeout(go, 700));
     }
   }
 
-  function count(v) {
-    if (!v.title) return;
-    counted = true;
-    $('title').textContent = v.title;
-    $('foot').textContent = v.foot || '';
+  /** Берёт из ответа счёт и свежие карточки: после start все билеты, иначе одной брони. */
+  function learn(v, no, a) {
+    if (v.title && no > counted) {
+      counted = no;
+      $('title').textContent = v.title;
+      $('foot').textContent = v.foot || '';
+    }
+    if (!v.list) return;
+    const old = id => MARK.test(a) ? mixed[id] || last[id] !== no : marks[id] > 0 || last[id] >= no; // ответ мог уйти раньше, чем бот записал вход
+    if (a === 'start') Object.keys(list).forEach(id => { if (!old(id)) delete list[id]; });
+    Object.keys(v.list).forEach(id => { if (old(id)) single(v); else list[id] = v.list[id]; });
+  }
+
+  /** Убирает «Впустить всех»: кого-то из компании уже отметили, сумма на этой кнопке неверна. */
+  function single(v) { if (v.acts) v.acts = v.acts.filter(x => x.a !== 'all'); }
+
+  /** Просит у бота все билеты ближайшей вечеринки. */
+  async function load() {
+    listAt = Date.now();
+    const v = await ask('start');
+    if (v.stop) return show(v);
+    if (v.error) listAt = 0;
+    else if (cur.wait) known(cur);
   }
 
   /** Рисует экран. next: подпись кнопки сканера, null: кнопки нет. Главная кнопка всегда внизу, под большим пальцем. */
   function draw(v) {
-    count(v);
+    shown = look(v);
+    shownAt = Date.now();
     $('card').dataset.tone = v.tone;
     $('card').scrollTop = 0;
     ['big', 'name', 'pay'].forEach(k => { $(k).textContent = v[k] || ''; $(k).hidden = !v[k]; });
     $('name').className = /\S{13,}/.test(v.name || '') || (v.name || '').length > 40 ? 'long' : ''; // длинная фамилия или вся компания
     $('info').replaceChildren(...(v.info || []).map(x => el('li', x)));
     $('rest').replaceChildren(...(v.rest || []).map(x => { const li = el('li'); li.append(el('span', (x.here ? '✅ ' : '') + x.name), el('span', x.state)); return li; }));
-    const list = (v.acts || []).slice();
-    if (v.next !== null) list.unshift({ text: v.next || '📷 Следующий', a: 'scan', main: !list.some(x => x.main) });
-    list.sort((a, b) => (a.main ? 1 : 0) - (b.main ? 1 : 0));
-    $('acts').replaceChildren(...list.map(x => {
+    const acts = (v.acts || []).slice();
+    if (v.next !== null) acts.unshift({ text: v.next || '📷 Следующий', a: 'next', main: !acts.some(x => x.main) });
+    acts.sort((a, b) => (a.main ? 1 : 0) - (b.main ? 1 : 0));
+    $('acts').replaceChildren(...acts.map(x => {
       const b = el('button', x.text);
       b.type = 'button';
       b.className = x.main ? 'main' + (x.a === 'in' ? ' go' : '') : '';
-      b.addEventListener('click', () => press(x, b));
+      b.addEventListener('click', () => { // второе касание подряд не считается: под пальцем может быть уже другая кнопка
+        if (Date.now() - shownAt < 400) return;
+        shownAt = Date.now();
+        press(x, b);
+      });
       return b;
     }));
   }
+  function look(v) { return JSON.stringify([v.tone, v.big, v.name, v.pay, v.info, v.acts, v.rest]); }
 
-  function show(v, a) {
-    if (v.stop) { safely(() => W.closeScanQrPopup()); buzz('error'); return draw({ tone: 'bad', big: 'Сканер закрыт', info: [v.stop], next: null }); }
-    if (v.error) { buzz('error'); return draw({ tone: 'warn', big: FAILED[a], info: [v.error], acts: [{ text: '🔄 Повторить', a: a, main: true }] }); }
-    buzz(v.tone === 'bad' ? 'error' : v.tone === 'warn' ? 'warning' : 'success');
+  /** Ответ бота или карточка из памяти. a: что спрашивали, c: о каком билете. */
+  function show(v, a, c) {
+    if (v.stop) {
+      aiming = false;
+      safely(() => W.closeScanQrPopup());
+      buzz('error');
+      return draw({ tone: 'bad', big: 'Сканер закрыт', info: [v.stop], next: null });
+    }
+    if (v.error) { buzz('error'); return draw({ tone: 'warn', big: FAILED[a], name: c.name, info: [v.error], acts: [{ text: '🔄 Повторить', a: a, main: true }] }); }
+    c.name = v.name || c.name;
+    c.pay = v.pay;
+    if (look(v) === shown) return; // бот подтвердил то, что уже на экране: ничего не мигает
+    if (!aiming) buzz(v.tone === 'bad' ? 'error' : v.tone === 'warn' ? 'warning' : 'success');
     draw(v);
   }
 
-  async function press(x, b) {
-    if (busy) return;
-    if (x.a === 'scan') return scan();
-    busy = true;
-    $('acts').querySelectorAll('button').forEach(y => { y.disabled = true; });
-    b.textContent = DOING[x.a];
-    const v = await ask(x.a);
-    busy = false;
-    show(v, x.a);
-  }
-
-  async function check() {
-    busy = true;
-    draw({ tone: 'wait', big: 'Проверяю билет…', next: null });
-    const slow = setTimeout(() => $('info').replaceChildren(el('li', 'Связь медленная, ещё немного…')), 6000);
-    const v = await ask('check');
-    clearTimeout(slow);
-    busy = false;
-    show(v, 'check');
-  }
-
-  /** Камера Telegram поймала код. true: закрыть камеру. */
-  function got(text) {
-    if (busy) return true;
-    const m = TICKET.exec(String(text || ''));
-    ticket = m ? m[1] : '';
-    if (m) check();
-    else { buzz('error'); draw({ tone: 'bad', big: 'Это не билет', info: ['QR-код не от нашей вечеринки.'] }); }
+  /** Показывает карточку из памяти. Нет в памяти или подпись не сходится: пусть отвечает бот. */
+  function known(c) {
+    const b = list[c.id], v = b && b.cards[c.n];
+    if (!v || v.k !== c.k) return false;
+    c.wait = false;
+    show(Object.assign({}, v, { rest: b.rest }), 'check', c);
     return true;
   }
 
+  /** Карточка из памяти сразу, ответ бота следом: гостя могли впустить с другого телефона, а бронь отменить. */
+  async function check(c) {
+    const twice = entering[c.t] || entering[c.id];
+    if (twice) { // копию билета показали раньше, чем бот записал вход: он бы ещё ответил, что билет настоящий
+      buzz('error');
+      return draw({ tone: 'bad', big: 'Уже внутри', name: twice, info: ['Вы только что нажали «Впустить». Второй раз по этому билету не пускаем.', 'Бронь ' + c.id] });
+    }
+    c.wait = true;
+    if (!known(c)) draw({ tone: 'wait', big: 'Проверяю билет…', next: null });
+    const slow = setTimeout(() => { if (cur === c && c.wait) $('info').replaceChildren(el('li', 'Связь медленная, ещё немного…')); }, 6000);
+    const v = await ask('check', c.t);
+    clearTimeout(slow);
+    if (v.stop) return show(v);
+    if (cur !== c || c.acted || aiming) return; // кнопку уже нажали или пошли к следующему гостю
+    if (v.error && !c.wait) return $('info').prepend(el('li', '⚠️ Нет связи с ботом, данные из памяти.'));
+    c.wait = false;
+    show(v, 'check', c);
+  }
+
+  /** Впустить или отменить вход. Впуская, ответа не ждём: можно брать деньги и сканировать следующего. */
+  async function press(x, b) {
+    const c = cur, a = x.a, key = a === 'all' ? c.id : c.t;
+    aiming = false; // нажали кнопку на странице, значит, камера её не закрывает
+    if (a === 'next') return next();
+    if (a === 'check') return check(c);
+    c.acted = true;
+    if (a === 'un') {
+      $('acts').querySelectorAll('button').forEach(y => { y.disabled = true; });
+      b.textContent = 'Отменяю…';
+    } else {
+      c.name = x.name || c.name;
+      c.pay = x.pay || c.pay;
+      draw({ tone: 'go', big: 'Отмечаю…', name: c.name, pay: c.pay });
+      entering[key] = c.name || 'Гость';
+    }
+    forget(c, a);
+    if (marks[c.id]) mixed[c.id] = true;
+    marks[c.id] = (marks[c.id] || 0) + 1;
+    last[c.id] = sent + 1;
+    flying++;
+    guard();
+    const v = await ask(a, c.t);
+    delete entering[key];
+    flying--;
+    if (!--marks[c.id]) mixed[c.id] = false;
+    last[c.id] = sent;
+    if (v.error) list[c.id] = null; // дошла отметка или нет, неизвестно: спросим у бота
+    const good = a === 'un' ? !v.error : v.tone === 'in';
+    if (v.stop) show(v);
+    else if (good) { if (cur === c) show(v, a, c); }
+    else if (cur === c || aiming) { // камера могла уже открыться для следующего, но сначала надо решить с этим гостем
+      aiming = false;
+      safely(() => W.closeScanQrPopup());
+      cur = c;
+      show(v, a, c);
+    } else {
+      later.push({ v: v, a: a, c: c });
+      buzz('error');
+    }
+    guard();
+  }
+
+  /** Пока бот записывает, карточки этой брони в памяти устарели. */
+  function forget(c, a) {
+    const b = list[c.id];
+    if (!b) return;
+    if (a === 'all') { list[c.id] = null; return; }
+    delete b.cards[c.n];
+    Object.keys(b.cards).forEach(n => single(b.cards[n]));
+    const here = a === 'in';
+    if (b.rest) b.rest = b.rest.map(x => String(x.n) === c.n ? Object.assign({}, x, { here: here, state: here ? 'внутри' : 'ещё нет' }) : x);
+  }
+
+  /** Полоска о прошлом госте и вопрос Telegram «Закрыть?», пока не все отметки подтверждены. */
+  function guard() {
+    const p = later[0];
+    $('note').hidden = !p;
+    $('note').textContent = p ? '⚠️ ' + (p.c.name || 'Прошлый гость') + ': ' + (p.v.error ? 'вход не подтверждён' : p.v.big.replace(/^./, x => x.toLowerCase())) + '. Покажу после этого гостя.' : '';
+    safely(() => { if (since('6.2')) { if (flying || p) W.enableClosingConfirmation(); else W.disableClosingConfirmation(); } });
+  }
+
+  /** Камера Telegram поймала код. */
+  function got(text) {
+    aiming = false;
+    const m = TICKET.exec(String(text || ''));
+    cur = m ? { t: m[1], id: m[2], n: m[3], k: m[4].slice(0, 6) } : {};
+    if (m) check(cur);
+    else { buzz('error'); draw({ tone: 'bad', big: 'Это не билет', info: ['QR-код не от нашей вечеринки.'] }); }
+  }
+
+  /** Следующий гость. Если по прошлому бот отказал, сначала показывает его. */
+  function next() {
+    const p = later.shift();
+    guard();
+    if (!p) return scan();
+    cur = p.c;
+    show(p.v, p.a, p.c);
+  }
+
   function scan() {
-    const open = () => W.showScanQrPopup({ text: 'Наведите камеру на QR-код гостя' }, got);
+    let used = false; // камера может прислать один код несколько раз
+    const hit = text => { if (!used) { used = true; got(text); } return true; }; // true: закрыть камеру
+    const open = () => W.showScanQrPopup({ text: 'Наведите камеру на QR-код гостя' }, hit);
+    aiming = true;
+    if (Date.now() - listAt > 60000) load(); // пока наводят камеру, обновляем билеты в памяти
     try { open(); } catch (e) {
       try { W.closeScanQrPopup(); open(); } catch (e2) { // Telegram думал, что камера ещё открыта
+        aiming = false;
         draw({ tone: 'warn', big: 'Камера не открылась', info: ['Обновите Telegram и попробуйте ещё раз.'], next: '📷 Сканировать' });
       }
     }
@@ -208,7 +340,8 @@ button:disabled { opacity: .55; transform: none; }
   safely(() => W.setBackgroundColor('#0c0c0f'));
   safely(() => { if (since('7.10')) W.setBottomBarColor('#0c0c0f'); });
   safely(() => { if (since('7.7')) W.disableVerticalSwipes(); }); // чтобы не закрыть сканер случайным движением
-  ask('start').then(v => { if (v.stop) show(v); else if (!counted) count(v); }); // заодно бот просыпается, пока наводят камеру
+  safely(() => W.onEvent('scanQrPopupClosed', () => { aiming = false; })); // камеру закрыли крестиком
+  load();
   if (!/^(android|ios)/.test(W.platform) || !since('6.4')) {
     return draw({ tone: 'idle', big: 'Нужен телефон', info: ['Сканер работает в Telegram на телефоне. Если вы с телефона, обновите Telegram.'], next: null });
   }
