@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://script.google.com https://script.googleusercontent.com; style-src 'unsafe-inline'; script-src 'sha256-8qCkjukgGH44lDNaWJGjs48U2a1Mc0/R1W3zg42XPNY='; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b0a0c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TANDEM">
+<title>TANDEM: статистика</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0a0c'/%3E%3Cg fill='%23ff3b4f'%3E%3Ccircle cx='10' cy='11' r='4'/%3E%3Ccircle cx='22' cy='11' r='4'/%3E%3Ccircle cx='16' cy='22' r='4'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+<style>
+:root {
+  color-scheme: dark;
+  --plane: #0b0a0c; --card: #161418; --track: #29252b; --line: rgb(255 255 255 / .1);
+  --ink: #f6f3f5; --ink-2: #a8a1a8;
+  /* Красный: билеты и всё, что с ними связано. Серый: фон для сравнения. Ступени красного: путь гостя. */
+  --red: #ff3b4f; --step-1: #8a2331; --step-2: #c22e40; --step-3: #ff5061; --pale: #d9d2d8; --gray: #7b747c;
+  --good: #53c556; --warn: #fbb315;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+html { background: var(--plane); -webkit-text-size-adjust: 100%; }
+body {
+  min-height: 100dvh; max-width: 1160px; margin: 0 auto;
+  padding: env(safe-area-inset-top, 0) max(16px, env(safe-area-inset-right, 0px)) calc(40px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  color: var(--ink); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent; overflow-wrap: anywhere;
+}
+body::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 620px; z-index: -1; pointer-events: none;
+  background: radial-gradient(60% 62% at 50% -6%, rgb(255 59 79 / .3), transparent 72%);
+}
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 10px; }
+ul, ol { list-style: none; }
+
+/* ---------- верх ---------- */
+header { display: flex; align-items: center; gap: 8px; min-height: 60px; }
+.logo { font-weight: 800; letter-spacing: .18em; font-size: 16px; margin-right: auto; }
+#state { color: var(--ink-2); font-size: 14px; display: flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }
+#state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
+#state[data-s="wait"]::before { background: var(--gray); }
+#state[data-s="off"]::before { background: var(--warn); border-radius: 2px; }
+#again { width: 44px; height: 44px; margin-right: -12px; display: grid; place-items: center; color: var(--ink-2); }
+#again svg { width: 20px; height: 20px; }
+#again.spin svg { animation: spin .9s linear infinite; }
+#pick { display: flex; gap: 8px; overflow-x: auto; padding: 4px 16px 14px; margin: 0 -16px; scrollbar-width: none; }
+#pick button { flex: none; min-height: 44px; max-width: 250px; padding: 6px 16px; border-radius: 22px; background: var(--card); color: var(--ink-2); text-align: left; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pick button[aria-pressed="true"] { background: var(--ink); color: var(--plane); font-weight: 600; }
+
+/* ---------- главное число и танцпол ---------- */
+#hero { padding: 10px 0 30px; display: grid; gap: 22px; }
+h1 { font-size: clamp(22px, 6vw, 32px); line-height: 1.16; font-weight: 700; text-wrap: balance; letter-spacing: -.01em; }
+#when { color: var(--ink-2); margin-top: 6px; }
+.sum { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 14px; margin-top: 26px; }
+#big { font-size: clamp(92px, 29vw, 172px); line-height: .78; font-weight: 800; letter-spacing: -.055em; margin-left: -.03em; }
+.sum div { padding-bottom: 1px; line-height: 1.25; }
+#unit { display: block; font-size: 22px; font-weight: 700; }
+#left { display: block; color: var(--ink-2); font-size: 17px; }
+#floor { display: flex; flex-wrap: wrap; gap: calc(var(--d) * .42); padding: 2px; }
+#floor i { width: var(--d); height: var(--d); border-radius: 50%; background: var(--pale); }
+#floor i.hot { background: var(--red); }
+#floor.glow i.hot { box-shadow: 0 0 calc(var(--d) * .9) rgb(255 59 79 / .5); }
+#floor i.dim { background: #4a3a41; }
+#floor i.seat { background: none; box-shadow: inset 0 0 0 1.5px #3a353c; }
+#floor.show i { animation: pop .42s cubic-bezier(.2, .9, .3, 1.35) backwards; animation-delay: calc(var(--i) * var(--gap)); }
+#floor i.new, #floor.show i.new { --r: 217 210 216; animation: ring 1.1s ease-out 4; }
+#floor i.hot.new { --r: 255 59 79; }
+.key { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 15px; }
+.key li { display: flex; align-items: center; gap: 8px; }
+.key li::before { content: ""; width: 11px; height: 11px; border-radius: 50%; background: var(--c); box-shadow: var(--ring, none); }
+#delta { margin-top: 10px; color: var(--ink-2); font-size: 15px; }
+#delta b { color: var(--good); font-weight: 600; }
+
+/* ---------- плитки ---------- */
+#tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border-block: 1px solid var(--line); margin-bottom: 24px; }
+.tile { background: var(--plane); padding: 16px 14px 16px 0; }
+.tile:nth-child(even) { padding-left: 16px; }
+.tile h2 { font-size: 15px; font-weight: 500; color: var(--ink-2); }
+.tile b { display: block; font-size: 31px; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; margin: 2px 0; }
+.tile p { font-size: 14px; color: var(--ink-2); }
+
+/* ---------- карточки ---------- */
+#cards { display: grid; gap: 12px; align-items: start; }
+.card { background: var(--card); border-radius: 22px; padding: 20px 18px 18px; min-width: 0; }
+.card h2 { font-size: 19px; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; }
+.note { color: var(--ink-2); font-size: 15px; margin-top: 4px; }
+.bars + .note { margin-top: 16px; } .bars:empty + .note { margin-top: 0; }
+.card > :last-child:not(h2, .note) { margin-top: 18px; }
+
+/* столбики */
+.cols { position: relative; touch-action: pan-y; cursor: default; user-select: none; -webkit-user-select: none; }
+.cols h3 { font-size: 14px; font-weight: 500; color: var(--ink-2); display: flex; align-items: center; gap: 8px; }
+.cols h3::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+.plot { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); height: var(--h, 84px); padding-top: 24px; border-bottom: 1px solid rgb(255 255 255 / .2); }
+.plot + h3 { margin-top: 18px; }
+.plot i { position: relative; display: flex; align-items: flex-end; justify-content: center; font-style: normal; }
+.plot i::before { content: ""; position: absolute; inset: -24px 0 0; background: transparent; }
+.plot i.on::before { background: rgb(255 255 255 / .07); }
+.plot b { width: min(24px, calc(100% - 2px)); height: var(--v); min-height: 3px; border-radius: 4px 4px 0 0; background: var(--c); position: relative; }
+.plot i.low b { background: var(--gray); }
+.plot i.on b { filter: brightness(1.18); }
+.plot em { position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); font-style: normal; font-size: 13px; font-weight: 600; line-height: 1; white-space: nowrap; }
+.axis { position: relative; height: 24px; color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.axis span { position: absolute; top: 7px; transform: translateX(-50%); white-space: nowrap; line-height: 1.2; }
+.axis span.first { transform: none; } .axis span.last { transform: translateX(-100%); }
+
+/* строки с полосами */
+.bars li + li { margin-top: 15px; }
+.bars div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; line-height: 1.3; }
+.bars strong { font-weight: 600; }
+.bars b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.bars s { display: block; text-decoration: none; height: 8px; border-radius: 4px; background: var(--track); margin-top: 7px; }
+.bars s::before { content: ""; display: block; height: 100%; width: var(--w); min-width: 8px; border-radius: 4px; background: var(--c, var(--red)); }
+.bars s.zero::before { display: none; }
+.bars small { display: block; font-size: 14px; color: var(--ink-2); margin-top: 5px; }
+
+/* что сделать сейчас */
+.todo li { padding: 12px 0; border-top: 1px solid var(--line); }
+.todo li:first-child { border-top: 0; padding-top: 0; } .todo li:last-child { padding-bottom: 0; }
+.todo strong { display: block; font-weight: 600; }
+.todo span { color: var(--ink-2); font-size: 15px; }
+
+/* треки */
+.songs li { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: baseline; padding: 9px 0; border-top: 1px solid var(--line); }
+.songs li:first-child { border-top: 0; padding-top: 0; }
+.songs span { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.songs b { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* таблицы */
+table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 9px 0 9px 12px; border-top: 1px solid var(--line); vertical-align: top; white-space: nowrap; }
+thead th { border-top: 0; padding-top: 0; color: var(--ink-2); font-weight: 500; font-size: 14px; }
+th:first-child, td:first-child { text-align: left; padding-left: 0; font-weight: 500; white-space: normal; }
+td { font-weight: 600; }
+
+/* подсказка, сообщения */
+#tip { position: fixed; z-index: 5; left: 0; top: 0; pointer-events: none; background: #302b32; border-radius: 12px; padding: 9px 12px; font-size: 14px; line-height: 1.4; box-shadow: 0 8px 28px rgb(0 0 0 / .5); max-width: 230px; }
+#tip p { color: var(--ink-2); } #tip div { display: flex; align-items: center; gap: 8px; } #tip b { font-size: 16px; }
+#tip div::before { content: ""; width: 12px; height: 3px; border-radius: 2px; background: var(--c); }
+#toast { position: fixed; z-index: 6; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--red); color: #fff; font-size: 18px; font-weight: 700; padding: 13px 22px; border-radius: 28px; white-space: nowrap; box-shadow: 0 10px 40px rgb(255 59 79 / .45); animation: rise .5s cubic-bezier(.2, .9, .3, 1.2); }
+#say { min-height: 62dvh; display: grid; place-content: center; justify-items: center; text-align: center; gap: 10px; }
+#say h1 { font-size: 24px; } #say p { color: var(--ink-2); max-width: 34ch; }
+#say button, footer button { margin-top: 10px; min-height: 48px; padding: 0 22px; border-radius: 24px; background: var(--card); font-weight: 600; }
+.wait { display: flex; gap: 9px; margin-bottom: 12px; }
+.wait i { width: 16px; height: 16px; border-radius: 50%; background: var(--red); animation: beat 1s ease-in-out infinite alternate; }
+.wait i:nth-child(2) { animation-delay: .18s; } .wait i:nth-child(3) { animation-delay: .36s; } .wait i:nth-child(4) { animation-delay: .54s; }
+footer { margin-top: 28px; color: var(--ink-2); font-size: 14px; display: grid; justify-items: center; gap: 14px; text-align: center; }
+footer button { color: var(--ink); font-size: 15px; margin: 0; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pop { from { transform: scale(0); } }
+@keyframes ring { 0% { box-shadow: 0 0 0 0 rgb(var(--r) / .8); } 100% { box-shadow: 0 0 0 calc(var(--d) * .9) rgb(var(--r) / 0); } }
+@keyframes beat { from { transform: scale(.55); opacity: .45; } }
+@keyframes rise { from { transform: translate(-50%, 90px); } }
+
+@media (min-width: 760px) {
+  body { padding-inline: 32px; }
+  #pick { margin: 0 -32px; padding-inline: 32px; }
+  #hero { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 28px 56px; align-items: end; padding: 22px 0 40px; }
+  #tiles { grid-template-columns: repeat(4, 1fr); }
+  .tile, .tile:nth-child(even) { padding: 20px 20px 20px 0; }
+  .tile + .tile { padding-left: 20px; }
+  .tile b { font-size: 36px; }
+  #cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .stack { display: grid; gap: 16px; align-content: start; min-width: 0; }
+  .card { padding: 24px 24px 22px; }
+  .plot { --h: 104px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
+@media (forced-colors: active) { #floor i, .plot b, .bars s::before { forced-color-adjust: none; } }
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">TANDEM</span>
+  <span id="state" role="status" data-s="wait"></span>
+  <button id="again" type="button" aria-label="Обновить цифры"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4.5V11h-6.5"/></svg></button>
+</header>
+<nav id="pick" aria-label="Вечеринка" hidden></nav>
+<div id="say"><div class="wait" aria-hidden="true"><i></i><i></i><i></i><i></i></div><h1>Собираю цифры…</h1></div>
+<main id="page" hidden>
+  <section id="hero">
+    <div>
+      <h1 id="title"></h1>
+      <p id="when"></p>
+      <div class="sum"><b id="big"></b><div><span id="unit"></span><span id="left"></span></div></div>
+    </div>
+    <div>
+      <div id="floor" role="img"></div>
+      <ul id="legend" class="key" style="margin-top: 16px"></ul>
+      <p id="delta"></p>
+    </div>
+  </section>
+  <section id="tiles" aria-label="Главные цифры"></section>
+  <section id="cards" aria-label="Графики"></section>
+  <footer>
+    <button id="tables" type="button"></button>
+    <p>Цифры обновляются сами раз в минуту. Имён и телефонов гостей здесь нет, они остаются в боте.</p>
+  </footer>
+</main>
+<noscript><p>Включите JavaScript, без него цифры не загрузятся.</p></noscript>
+<div id="tip" hidden></div>
+<div id="toast" role="status" hidden></div>
+
+<script>
+/*
+ * Статистика вечеринок TANDEM. Сама страница ничего не знает: цифры ей отдаёт бот, если в ссылке верный ключ.
+ * Ссылка: …/stats/#<номер развёртывания бота>.<ключ>. То, что после «#», браузер никуда не отправляет, ключ видит только бот.
+ */
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const [bot, key] = location.hash.slice(1).split('.');
+  const TZ = 'Asia/Jerusalem', DAY = 86400000, SAVED = 'tandem-stats';
+  let data = null;      // последний ответ бота
+  let picked = null;    // какую вечеринку смотрим
+  let tables = false;   // вместо графиков таблицы
+  let busy = false, askedAt = 0, shown = '', before = {};
+  let stale = false;    // на экране цифры с прошлого захода
+
+  // ---------- мелочи ----------
+  const h = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(k => k || k === '0')); return e; };
+  const vars = (e, o) => { Object.keys(o).forEach(k => e.style.setProperty('--' + k, o[k])); return e; };
+  const num = n => (Math.round(n * 100) / 100).toLocaleString('ru-RU');
+  const one = n => n.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
+  const word = (n, a, b, c) => { const x = Math.abs(n) % 100, y = x % 10; return x > 10 && x < 20 ? c : y === 1 ? a : y > 1 && y < 5 ? b : c; };
+  const tickets = n => num(n) + ' ' + word(n, 'билет', 'билета', 'билетов');
+  const people = n => num(n) + ' ' + word(n, 'человек', 'человека', 'человек');
+  const total = o => Object.values(o).reduce((a, b) => a + b, 0);
+  const share = (a, b) => b ? Math.round(a / b * 100) : 0;
+  const fmt = (t, o) => new Intl.DateTimeFormat('ru-RU', Object.assign({ timeZone: TZ }, o)).format(t);
+  // Дни бот присылает строкой «2027-01-28» по Израилю, считаем их в UTC, чтобы часовой пояс телефона не мешал.
+  const dayTime = k => Date.parse(k + 'T00:00:00Z'), dayKey = t => new Date(t).toISOString().slice(0, 10);
+  const dayName = (k, long) => new Intl.DateTimeFormat('ru-RU', { timeZone: 'UTC', day: 'numeric', month: long ? 'long' : 'short' }).format(dayTime(k)).replace('.', '');
+  const partyDay = ev => { const p = {}; new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(ev.start).forEach(x => { p[x.type] = x.value; }); return p.year + '-' + p.month + '-' + p.day; };
+  const phase = ev => !ev.start || data.at < ev.start ? 'before' : data.at < ev.stop ? 'now' : 'after';
+  const store = { get() { try { return JSON.parse(localStorage.getItem(SAVED)); } catch (e) { return null; } }, set(v) { try { v ? localStorage.setItem(SAVED, JSON.stringify(v)) : localStorage.removeItem(SAVED); } catch (e) { /* хранилище закрыто, обойдёмся */ } } };
+
+  // ---------- связь с ботом ----------
+  async function ask() {
+    for (let again = true; ; again = false) {
+      const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 25000);
+      try {
+        const r = await fetch('https://script.google.com/macros/s/' + bot + '/exec?site=1', { method: 'POST', body: JSON.stringify({ k: key }), signal: stop.signal });
+        return await r.json();
+      } catch (e) {
+        if (!again || stop.signal.aborted) return { error: 1 };
+      } finally { clearTimeout(timer); }
+      await new Promise(go => setTimeout(go, 800));
+    }
+  }
+
+  async function load() {
+    if (busy) return;
+    busy = true;
+    askedAt = Date.now();
+    $('again').classList.add('spin');
+    if (!data) state('wait', '');
+    const v = await ask();
+    busy = false;
+    $('again').classList.remove('spin');
+    if (v && v.stop) { store.set(null); data = null; return say('Ссылка больше не работает', 'Возьмите новую в боте: Управление, Статистика, «Открыть сайт».'); }
+    if (!v || v.error || !v.events) {
+      if (!data) return say('Нет связи с ботом', 'Проверьте интернет и попробуйте ещё раз.', true);
+      return state('off', 'нет связи, цифры от ' + clock());
+    }
+    data = v;
+    store.set({ k: key.slice(0, 8), v: v });
+    render();
+    state('ok', 'обновлено в ' + clock());
+  }
+
+  const clock = () => (fmt(data.at, { day: '2-digit', month: '2-digit' }) === fmt(Date.now(), { day: '2-digit', month: '2-digit' }) ? '' : fmt(data.at, { day: 'numeric', month: 'short' }).replace('.', '') + ', ') + fmt(data.at, { hour: '2-digit', minute: '2-digit' });
+  function state(s, text) { $('state').dataset.s = s; $('state').textContent = text; $('state').hidden = !text; }
+  function say(title, text, retry) {
+    state('wait', '');
+    const b = h('button', '', 'Попробовать ещё раз');
+    b.type = 'button';
+    b.addEventListener('click', load);
+    $('say').replaceChildren(h('h1', '', title), h('p', '', text), ...(retry ? [b] : []));
+    $('say').hidden = false;
+    $('page').hidden = $('pick').hidden = true;
+  }
+
+  // ---------- подсказка ----------
+  function tip(box, x, top, title, rows) {
+    const t = $('tip');
+    t.replaceChildren(h('p', '', title), ...rows.map(([v, name, c]) => vars(h('div', '', h('b', '', v), name), { c: c })));
+    t.hidden = false;
+    const w = t.offsetWidth, y = top - t.offsetHeight - 8;
+    t.style.transform = 'translate(' + Math.round(Math.min(Math.max(8, x - w / 2), innerWidth - w - 8)) + 'px,' + Math.round(y < 8 ? top + 40 : y) + 'px)';
+  }
+  function hideTip() { $('tip').hidden = true; document.querySelectorAll('.plot i.on').forEach(e => e.classList.remove('on')); }
+
+  /**
+   * Столбики. series: графики друг под другом с общей осью, у каждого свой масштаб. { name, v: значения, c: цвет, low: какие приглушить, tag: какие подписать, tip: подпись в подсказке }.
+   * xs: названия для подсказки, ticks: [номер, подпись] под осью.
+   */
+  function columns(series, xs, ticks, label) {
+    const n = xs.length, box = h('div', 'cols'), plots = [];
+    box.tabIndex = 0;
+    box.setAttribute('role', 'img');
+    box.setAttribute('aria-label', label);
+    series.forEach(s => {
+      const max = Math.max(1, ...s.v);
+      const plot = vars(h('div', 'plot', ...s.v.map((v, i) => h('i', s.low && s.low(i) ? 'low' : '', v ? vars(h('b', '', s.tag(i) ? h('em', '', num(v)) : ''), { v: v / max * 100 + '%' }) : ''))), { n: n, c: s.c });
+      if (series.length > 1) box.append(vars(h('h3', '', s.name), { c: s.c }));
+      box.append(plot);
+      plots.push(plot);
+    });
+    box.append(h('div', 'axis', ...ticks.map(([i, text]) => { const e = h('span', i === 0 && n > 12 ? 'first' : i === n - 1 && n > 12 ? 'last' : '', text); e.style.left = (e.className === 'first' ? 0 : e.className === 'last' ? 100 : (i + .5) / n * 100) + '%'; return e; })));
+    let on = -1;
+    const pick = i => {
+      on = Math.min(n - 1, Math.max(0, i));
+      document.querySelectorAll('.plot i.on').forEach(e => e.classList.remove('on'));
+      plots.forEach(p => p.children[on].classList.add('on'));
+      const r = plots[0].children[on].getBoundingClientRect();
+      tip(box, r.left + r.width / 2, r.top, xs[on], series.map(s => [num(s.v[on]), s.tip(s.v[on], on), s.c]));
+    };
+    const move = e => { const r = plots[0].getBoundingClientRect(); pick(Math.floor((e.clientX - r.left) / r.width * n)); };
+    box.addEventListener('pointermove', move);
+    box.addEventListener('pointerdown', move);
+    box.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hideTip(); });
+    box.addEventListener('blur', hideTip);
+    box.addEventListener('keydown', e => {
+      if (e.key === 'Escape') return hideTip();
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (step) { e.preventDefault(); pick(on < 0 ? (step > 0 ? 0 : n - 1) : on + step); }
+    });
+    return box;
+  }
+
+  /** Строки с полосами: [название, число, пояснение, цвет]. */
+  function bars(rows, max) {
+    const top = max || Math.max(1, ...rows.map(r => r[1]));
+    return h('ul', 'bars', ...rows.map(([name, v, more, c]) => h('li', '', h('div', '', h('strong', '', name), h('b', '', num(v))), vars(h('s', v ? '' : 'zero'), Object.assign({ w: v / top * 100 + '%' }, c ? { c: c } : {})), more && h('small', '', more))));
+  }
+  function table(head, rows) {
+    return h('table', '', h('thead', '', h('tr', '', ...head.map(x => { const t = h('th', '', x || '\u00a0'); t.scope = 'col'; return t; }))),
+      h('tbody', '', ...rows.map(r => h('tr', '', ...r.map((x, i) => { const t = h(i ? 'td' : 'th', '', String(x)); if (!i) t.scope = 'row'; return t; })))));
+  }
+  /** Карточка. chart и list строятся лениво: показываем что-то одно. */
+  function card(title, note, chart, list) { return h('article', 'card', h('h2', '', title), note && h('p', 'note', note), tables && list ? list() : chart()); }
+
+  // ---------- экран ----------
+  function render() {
+    const evs = data.events;
+    if (!evs.length) return say('Вечеринок пока нет', 'Добавьте первую в боте: Управление, «Вечеринки».');
+    const near = evs.filter(e => !e.hidden && phase(e) !== 'after').sort((a, b) => a.start - b.start)[0] || evs.slice().sort((a, b) => b.start - a.start)[0];
+    const ev = evs.find(e => e.id === picked) || near, now = JSON.stringify([ev, data.people, data.path, data.hours, data.topics, data.asks, data.today, phase(ev), tables, evs.length, innerWidth > 759, columnsCount()]);
+    if (now === shown) return; // ничего нового: не мигаем
+    const first = !shown;
+    shown = now;
+    hideTip();
+    $('say').hidden = true;
+    $('page').hidden = false;
+
+    $('pick').hidden = evs.length < 2;
+    $('pick').replaceChildren(...evs.slice().sort((a, b) => b.start - a.start).map(e => {
+      const b = h('button', '', (e.start ? fmt(e.start, { day: 'numeric', month: 'short' }).replace('.', '') + ' · ' : '') + e.title);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(e === ev));
+      b.addEventListener('click', () => { picked = e.id; render(); scrollTo({ top: 0 }); });
+      return b;
+    }));
+    hero(ev, first);
+    tiles(ev);
+    const list = cards(ev).filter(Boolean);
+    if (innerWidth < 760) $('cards').replaceChildren(...list);
+    else {
+      const [a, b] = [h('div', 'stack'), h('div', 'stack')];
+      $('cards').replaceChildren(a, b);
+      list.forEach(c => (a.offsetHeight <= b.offsetHeight ? a : b).append(c));
+    }
+    $('tables').textContent = tables ? 'Показать графиками' : 'Показать таблицами';
+    document.title = tickets(ev.tickets) + ' · TANDEM';
+  }
+
+  function hero(ev, first) {
+    const ph = phase(ev), old = before[ev.id], was = old && old.all, sold = ph === 'before';
+    $('title').textContent = ev.title;
+    $('when').textContent = [ev.start && fmt(ev.start, { weekday: 'long', day: 'numeric', month: 'long' }) + ' в ' + fmt(ev.start, { hour: '2-digit', minute: '2-digit' }), ev.place].filter(Boolean).join('. ') + (ev.hidden ? '. Скрыта от гостей' : '');
+    const days = ev.start ? Math.round((dayTime(partyDay(ev)) - dayTime(data.today)) / DAY) : -1;
+    $('left').textContent = ph === 'now' ? 'идёт сейчас' : ph === 'after' ? 'вечеринка прошла' : days === 0 ? 'сегодня!' : days === 1 ? 'уже завтра' : days > 1 ? 'до вечеринки ' + days + ' ' + word(days, 'день', 'дня', 'дней') : '';
+    $('unit').textContent = word(ev.tickets, 'билет', 'билета', 'билетов') + (ev.total ? ' из ' + num(ev.total) : '');
+    count($('big'), was === undefined ? 0 : was, ev.tickets, first);
+
+    // Танцпол: одна точка, один билет. Если людей очень много, точка обозначает нескольких.
+    const self = Math.max(0, ev.tickets - ev.byPromo), wait = Math.max(0, ev.tickets - ev.came), seats = ev.total ? Math.max(0, ev.total - ev.tickets) : 0;
+    const kinds = (sold ? [['hot', ev.byPromo, 'по ссылкам промоутеров', '#ff3b4f'], ['', self, 'без промоутеров', '#d9d2d8']]
+      : [['hot', ev.came, word(ev.came, 'пришёл', 'пришли', 'пришли') + ' по брони', '#ff3b4f'], ['', ev.walk, word(ev.walk, 'пришёл', 'пришли', 'пришли') + ' без брони', '#d9d2d8'], ['dim', wait, (ph === 'now' ? 'ещё ' : '') + word(wait, 'не пришёл', 'не пришли', 'не пришли'), '#4a3a41']]).concat([['seat', sold ? seats : 0, 'свободно', 'transparent']]).filter(k => k[1]);
+    const all = kinds.reduce((n, k) => n + k[1], 0), per = Math.ceil(all / 420), dots = [];
+    kinds.forEach(([c, n]) => {
+      const k = Math.round(n / per), plus = sold && old ? Math.round(Math.max(0, c === 'hot' ? ev.byPromo - old.promo : c === '' ? self - old.self : 0) / per) : 0;
+      for (let i = 0; i < k; i++) dots.push(c + (i >= k - plus ? ' new' : ''));
+    });
+    const size = Math.round((dots.length <= 14 ? 30 : dots.length <= 40 ? 23 : dots.length <= 90 ? 17 : dots.length <= 200 ? 12 : 9) * (innerWidth < 760 ? 1 : 1.45));
+    const f = $('floor');
+    f.className = (first ? 'show' : '') + (dots.length <= 90 ? ' glow' : '');
+    vars(f, { d: size + 'px', gap: Math.min(38, 900 / (dots.length || 1)) + 'ms' });
+    f.replaceChildren(...dots.map((c, i) => vars(h('i', c), { i: i })));
+    f.hidden = !dots.length;
+    f.setAttribute('aria-label', kinds.map(k => num(k[1]) + ' ' + k[2]).join(', '));
+    $('legend').replaceChildren(...kinds.map(([c, n, name, col]) => vars(h('li', '', num(n) + ' ' + name), Object.assign({ c: col }, c === 'seat' ? { ring: 'inset 0 0 0 1.5px #6a636b' } : {}))), ...(per > 1 ? [vars(h('li', '', 'точка: ' + people(per)), { c: 'transparent' })] : []));
+
+    const today = ev.days[data.today] || 0, week = Object.keys(ev.days).filter(k => dayTime(data.today) - dayTime(k) < 7 * DAY).reduce((n, k) => n + ev.days[k], 0);
+    $('delta').replaceChildren(...(sold ? (today ? [h('b', '', '▲ ' + num(today) + ' сегодня'), week > today ? ', за 7 дней ' + num(week) : ''] : [week ? 'Сегодня новых нет, за 7 дней ' + num(week) : ev.tickets ? 'За 7 дней новых билетов нет' : 'Билетов пока нет. Первая бронь появится здесь сама.']) : []));
+
+    if (was !== undefined && ev.tickets > was) toast((stale ? 'С прошлого раза +' : '+') + tickets(ev.tickets - was));
+    stale = false;
+    before[ev.id] = { all: ev.tickets, promo: ev.byPromo, self: self };
+  }
+
+  /** Число быстро добегает до нового значения. Новый забег отменяет прежний, иначе старое число могло бы дописаться последним. */
+  let run = 0;
+  function count(e, from, to, slow) {
+    const mine = ++run;
+    if (from === to || matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden) { e.textContent = num(to); return; }
+    const t0 = performance.now(), ms = slow ? 900 : 600;
+    const step = t => { if (mine !== run) return; const k = Math.min(1, Math.max(0, (t - t0) / ms)); e.textContent = num(Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+  let toastTimer = 0;
+  function toast(text) {
+    const t = $('toast');
+    t.hidden = true;
+    void t.offsetWidth;
+    t.textContent = text;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 5000);
+  }
+
+  function tiles(ev) {
+    const sold = phase(ev) === 'before', p = data.path;
+    const list = [
+      sold ? ['Соберём на входе', num(ev.money) + ' ₪', ev.gifts ? 'бесплатных билетов: ' + num(ev.gifts) : ev.tickets ? 'если придут все' : 'броней пока нет']
+        : ['В кассе', num(ev.cash) + ' ₪', 'по броням ждали ' + num(ev.money) + ' ₪'],
+      sold ? ['Броней', num(ev.bookings), ev.bookings ? 'в среднем по ' + one(ev.tickets / ev.bookings) + ' ' + (Number.isInteger(ev.tickets / ev.bookings) ? word(ev.tickets / ev.bookings, 'билету', 'билета', 'билетов') : 'билета') : 'ждём первую']
+        : ['Пришли', num(ev.came + ev.walk), 'по брони ' + num(ev.came) + ' из ' + num(ev.tickets)],
+      sold ? ['Людей в боте', num(data.people.all), data.people.today ? 'сегодня заходили ' + num(data.people.today) : 'сегодня пока никого']
+        : [phase(ev) === 'now' ? 'Уже вошли' : 'Дошли до вечеринки', share(ev.came, ev.tickets) + '%', 'из тех, кто бронировал'],
+      sold ? ['Бронируют', share(p[2], p[0]) + '%', num(p[2]) + ' из ' + num(p[0]) + ', кто заходил'] : ['Без брони', num(ev.walk), 'заплатили на входе'],
+    ];
+    $('tiles').replaceChildren(...list.map(([name, v, more]) => h('div', 'tile', h('h2', '', name), h('b', '', v), h('p', '', more))));
+  }
+
+  /** Не больше трёх подсказок: что из этих цифр следует прямо сейчас. */
+  function advice(ev) {
+    const out = [], [seen, began, booked] = data.path, idle = ev.promos.filter(p => !p.t), last = Object.keys(ev.days).sort().pop(), quiet = last ? Math.round((dayTime(data.today) - dayTime(last)) / DAY) : 0, lost = seen - booked, left = began - booked;
+    if (data.asks.waiting) out.push(['Ответьте гостям', 'Без ответа вопросов: ' + num(data.asks.waiting) + '. В боте: Управление, «Ждут ответа».']);
+    if (ev.total && ev.tickets / ev.total >= .8) out.push(['Объявите, что места заканчиваются', ev.tickets < ev.total ? 'Свободно мест: ' + num(ev.total - ev.tickets) + '.' : 'Свободных мест не осталось.']);
+    if (quiet > 1) out.push(['Напомните о вечеринке', 'Новых билетов нет уже ' + quiet + ' ' + word(quiet, 'день', 'дня', 'дней') + '.']);
+    if (lost > 4) out.push(['Напишите тем, кто без брони', people(lost) + ' ' + word(lost, 'заходил', 'заходили', 'заходили') + ' и не ' + word(lost, 'забронировал', 'забронировали', 'забронировали') + (left ? ', бросили анкету: ' + num(left) : '') + '. В боте: Управление, «Рассылки».']);
+    if (idle.length && ev.promos.length > 1) out.push(['Подтолкните промоутеров', 'Пока без билетов: ' + idle.map(p => p.name).join(', ') + '.']);
+    return out.slice(0, 3);
+  }
+
+  const columnsCount = () => (document.documentElement.clientWidth < 760 ? 14 : 30);
+
+  function cards(ev) {
+    const ph = phase(ev), sold = ph === 'before', out = [], todo = sold ? advice(ev) : [];
+    if (todo.length) out.push(card('Что сделать сейчас', '', () => h('ul', 'todo', ...todo.map(([a, b]) => h('li', '', h('strong', '', a), h('span', '', b))))));
+
+    // --- вход ---
+    const slots = Object.keys(ev.arrive).sort((a, b) => ((Number(a.slice(0, 2)) + 12) % 24) - ((Number(b.slice(0, 2)) + 12) % 24) || a.localeCompare(b)); // ночь после вечера
+    if (slots.length) {
+      const v = slots.map(k => ev.arrive[k]), top = v.indexOf(Math.max(...v));
+      out.push(card('Когда приходили', 'Больше всего гостей вошло с ' + slots[top] + ' за полчаса: ' + num(v[top]), () => columns([{ name: 'Гости', v: v, c: 'var(--red)', tag: i => slots.length < 9 || i === top, tip: n => word(n, 'гость', 'гостя', 'гостей') }], slots.map(s => 'С ' + s), slots.map((s, i) => [i, s]).filter((x, i) => slots.length < 7 || i % Math.ceil(slots.length / 5) === 0), 'Гости по времени прихода'),
+        () => table(['Время', 'Вошли'], slots.map((s, i) => [s, num(v[i])]))));
+    }
+
+    // --- по дням ---
+    const known = Object.keys(ev.days).concat(sold ? Object.keys(data.people.days) : []).sort(), end = sold ? data.today : (Object.keys(ev.days).sort().pop() || data.today);
+    if (known.length) {
+      const span = Math.round((dayTime(end) - dayTime(known[0])) / DAY) + 1, n = Math.min(columnsCount(), Math.max(7, span));
+      const days = Array.from({ length: n }, (_, i) => dayKey(dayTime(end) - (n - 1 - i) * DAY)), sum = [];
+      const bought = days.map(k => ev.days[k] || 0), came = days.map(k => data.people.days[k] || 0), best = bought.indexOf(Math.max(...bought)), crowd = came.indexOf(Math.max(...came));
+      let upTo = Object.keys(ev.days).filter(k => k < days[0]).reduce((a, k) => a + ev.days[k], 0);
+      bought.forEach(v => sum.push(upTo += v));
+      const series = [{ name: 'Новые билеты', v: bought, c: 'var(--red)', tag: i => i === best || i === n - 1, tip: (v, i) => word(v, 'билет', 'билета', 'билетов') + ', всего ' + num(sum[i]) }];
+      if (sold) series.push({ name: 'Новые люди в боте', v: came, c: 'var(--pale)', tag: i => i === crowd || i === n - 1, tip: v => word(v, 'новый человек', 'новых человека', 'новых людей') });
+      const mid = Math.floor((n - 1) / 2);
+      out.push(card('По дням', bought[best] ? (days[best] === data.today ? 'Сегодня лучший день: ' : 'Лучший день ' + dayName(days[best], true) + ': ') + tickets(bought[best]) : 'За эти дни билетов ещё не брали', () => columns(series, days.map(k => (k === data.today ? 'Сегодня, ' : '') + dayName(k, true)), [[0, dayName(days[0])], [mid, dayName(days[mid])], [n - 1, days[n - 1] === data.today ? 'сегодня' : dayName(days[n - 1])]], 'Новые билеты и новые люди в боте по дням'),
+        () => table(sold ? ['День', 'Билеты', 'Люди'] : ['День', 'Билеты'], days.map((k, i) => [dayName(k), num(bought[i])].concat(sold ? [num(came[i])] : [])).reverse())));
+    }
+
+    // --- путь гостя ---
+    const [seen, began, booked] = data.path;
+    if (sold && seen) out.push(card('Путь гостя', began > booked ? 'Начали анкету и не закончили: ' + people(began - booked) : 'Кто начал анкету, тот её закончил', () => bars([['Зашли в бота', seen, '', 'var(--step-1)'], ['Начали анкету', began, share(began, seen) + '% зашедших', 'var(--step-2)'], ['Забронировали', booked, share(booked, began) + '% начавших анкету', 'var(--step-3)']], seen),
+      () => table(['Шаг', 'Люди', 'Доля'], [['Зашли в бота', num(seen), '100%'], ['Начали анкету', num(began), share(began, seen) + '%'], ['Забронировали', num(booked), share(booked, seen) + '%']])));
+
+    // --- промоутеры ---
+    const pr = ev.promos;
+    if (pr.length) {
+      const lead = pr.filter(p => p.t === pr[0].t);
+      out.push(card('Промоутеры', !pr[0].t ? 'Пока никто не привёл гостей' : lead.length > 1 ? 'Впереди сразу ' + lead.length + ': ' + lead.map(p => p.name).join(', ') : 'Впереди ' + pr[0].name + ', ' + share(pr[0].t, ev.tickets) + '% всех билетов', () => h('div', '', bars(pr.filter(p => p.t).map(p => [p.name, p.t, [sold && 'открыли ссылку: ' + num(p.clicks), !sold && 'пришли: ' + num(p.came), p.pay > 0 && 'выплата ' + num(p.pay) + ' ₪'].filter(Boolean).join(', ')])),
+        pr.some(p => !p.t) && h('p', 'note', 'Пока без билетов: ' + pr.filter(p => !p.t).map(p => p.name + (p.clicks ? ' (открыли ссылку: ' + num(p.clicks) + ')' : '')).join(', '))),
+        () => table(['Имя', 'Билеты', 'Открыли', 'Пришли', '₪'], pr.map(p => [p.name, num(p.t), num(p.clicks), num(p.came), num(p.pay)]))));
+    }
+
+    // --- по часам ---
+    const hrs = data.hours, acts = hrs.reduce((a, b) => a + b, 0);
+    if (acts) {
+      const win = i => hrs[i] + hrs[(i + 1) % 24] + hrs[(i + 2) % 24], at = hrs.map((_, i) => i).sort((a, b) => win(b) - win(a))[0], inside = i => (i - at + 24) % 24 < 3, hh = i => String(i % 24).padStart(2, '0') + ':00', top = hrs.indexOf(Math.max(...hrs));
+      out.push(card('Когда люди активны', 'Чаще всего пишут и бронируют с ' + hh(at) + ' до ' + hh(at + 3) + '. К этому времени и выкладывайте сторис.' + (acts < 60 ? ' Данных пока мало.' : ''), () => columns([{ name: 'Действия', v: hrs, c: 'var(--red)', low: i => !inside(i), tag: i => i === top, tip: v => word(v, 'действие', 'действия', 'действий') }], hrs.map((_, i) => hh(i) + '–' + hh(i + 1)), [[0, '0'], [6, '6'], [12, '12'], [18, '18'], [23, '23']], 'Заходы, вопросы и брони по часам'),
+        () => table(['Час', 'Действия'], hrs.map((v, i) => [hh(i), num(v)]).filter((x, i) => hrs[i]))));
+    }
+
+    // --- вопросы ---
+    if (data.topics.length) {
+      const about = { 'Цена и оплата': 'цену', 'Возраст': 'возраст', 'Где и когда': 'место и время', 'Бронь и билеты': 'бронь', 'Бесплатно и скидки': 'скидки', 'Музыка и диджей': 'музыку', 'Бар и алкоголь': 'бар', 'Одежда': 'одежду', 'Работа и промоутеры': 'работу у вас', 'Фото и видео': 'фото' };
+      const real = data.topics.filter(t => about[t[0]]), main = real[0], chat = (data.topics.find(t => !about[t[0]]) || [0, 0])[1];
+      out.push(card('О чём спрашивают бота', (main ? 'Чаще всего про ' + about[main[0]] + '. ' : '') + 'За 30 дней сообщений: ' + num(data.asks.all) + (chat ? ', из них просто болтовня: ' + num(chat) : ''), () => (real.length ? bars(real.map(([name, v]) => [name, v])) : null), () => (real.length ? table(['Тема', 'Сообщения'], real.map(([a, b]) => [a, num(b)])) : null)));
+    }
+
+    // --- возраст ---
+    const ages = Object.keys(ev.ages).map(Number).sort((a, b) => a - b);
+    if (ages.length) {
+      const from = ages[0], xs = Array.from({ length: Math.min(40, Math.max(5, ages[ages.length - 1] - from + 1)) }, (_, i) => from + i), v = xs.map(a => ev.ages[a] || 0), top = v.indexOf(Math.max(...v)), all = total(ev.ages), mean = ages.reduce((s, a) => s + a * ev.ages[a], 0) / all;
+      out.push(card('Возраст гостей', 'Чаще всего ' + xs[top] + ', в среднем ' + one(mean), () => columns([{ name: 'Гости', v: v, c: 'var(--red)', tag: i => xs.length < 13 || i === top, tip: n => word(n, 'гость', 'гостя', 'гостей') }], xs.map(a => a + ' ' + word(a, 'год', 'года', 'лет')), xs.map((a, i) => [i, String(a)]).filter((x, i) => xs.length < 13 || i % 5 === 0), 'Сколько гостей какого возраста'),
+        () => table(['Возраст', 'Гости'], ages.map(a => [a, num(ev.ages[a])]))));
+    }
+
+    // --- музыка ---
+    if (ev.music.length || sold) out.push(card('Музыка от гостей', ev.music.length ? 'Топ-10 можно переслать диджею из бота' : 'Гости с бронью голосуют за треки в боте. Пока никто не выбрал.', () => ev.music.length && h('ol', 'songs', ...ev.music.map((m, i) => h('li', '', h('span', '', String(i + 1)), h('span', '', m.t), h('b', '', num(m.n)))).map(li => { li.children[1].style.color = 'var(--ink)'; return li; })), null));
+
+    // --- остальное ---
+    const big = Math.max(0, ...Object.keys(ev.sizes).map(Number));
+    const more = [['Отменённых броней', num(ev.cancelled)], ['Бесплатных билетов', num(ev.gifts)], big > 1 && ['Самая большая компания', people(big)], ['Ждут свободного места', num(ev.waiting)], (ev.yes || ev.no) && ['Ответили «Приду»', num(ev.yes)], (ev.yes || ev.no) && ['Ответили «Не смогу»', num(ev.no)],
+      ev.rating && ['Оценка гостей', '★ ' + one(ev.rating.avg) + ' (' + num(ev.rating.n) + ')'], ['Сообщений боту сегодня', num(data.asks.today)], ['Ждут вашего ответа', num(data.asks.waiting)]].filter(Boolean);
+    out.push(card('Ещё цифры', '', () => { const t = table(['', ''], more); t.tHead.remove(); return t; }, null));
+
+    // --- все вечеринки ---
+    if (data.events.length > 1) out.push(card('Все вечеринки', '', () => table(['Вечеринка', 'Билеты', 'Пришли', 'Касса'], data.events.slice().sort((a, b) => b.start - a.start).map(e => [(e.start ? fmt(e.start, { day: '2-digit', month: '2-digit', year: '2-digit' }) + ' ' : '') + e.title, num(e.tickets), phase(e) === 'before' ? '–' : num(e.came + e.walk), phase(e) === 'before' ? '–' : num(e.cash) + ' ₪'])), null));
+    return out;
+  }
+
+  // ---------- запуск ----------
+  $('again').addEventListener('click', load);
+  $('tables').addEventListener('click', () => { tables = !tables; render(); $('cards').scrollIntoView({ block: 'start' }); });
+  document.addEventListener('pointerdown', e => { if (!e.target.closest('.cols')) hideTip(); });
+  addEventListener('scroll', hideTip, { passive: true });
+  addEventListener('resize', () => { if (data && !$('page').hidden) render(); });
+  addEventListener('hashchange', () => location.reload());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && key && Date.now() - askedAt > 30000) load(); });
+  if (!bot || !key) return say('Откройте сайт из бота', 'Ссылка лежит в боте: Управление, Статистика, «Открыть сайт».');
+  const old = store.get();
+  if (old && old.k === key.slice(0, 8) && old.v && old.v.events) { data = old.v; render(); stale = true; state('wait', 'обновляю, пока цифры от ' + clock()); } // с прошлого раза, пока бот отвечает
+  load();
+  setInterval(() => { if (!document.hidden && Date.now() - askedAt > 55000) load(); }, 5000);
+})();
+</script>
+</body>
+</html>
