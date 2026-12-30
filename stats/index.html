@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://script.google.com https://script.googleusercontent.com; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'sha256-g5yia8iu0Wz1kla6tyIeDCJA7AUC53WHf3AsqCy6RtA='; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://script.google.com https://script.googleusercontent.com; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'sha256-5S1qdnvdq9tSeCp/RN9PCUIBss0wt56Rt+8X37M4sqo='; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0a0709">
@@ -55,7 +55,7 @@ header { display: flex; align-items: center; gap: 8px; min-height: 60px; }
 #pick button[aria-pressed="true"] { background: var(--ink); color: var(--night); font-weight: 600; }
 
 /* ---------- сцена: лучи, число, танцпол ---------- */
-#beams { position: absolute; inset: 0 0 auto; height: clamp(560px, 150vw, 760px); z-index: -1; overflow: hidden; pointer-events: none; }
+#beams { position: absolute; inset: 0 0 auto; height: clamp(560px, 150vw, 760px); max-height: 100%; z-index: -1; overflow: hidden; pointer-events: none; }
 #beams i { position: absolute; top: -30px; left: var(--x); width: 340px; margin-left: -170px; height: 108%; transform-origin: 50% 0; transform: rotate(var(--r)); clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%); background: linear-gradient(rgb(255 84 84 / .42), rgb(255 59 79 / .1) 58%, transparent 90%); }
 #beams i:nth-child(1) { --x: 6%; --r: -21deg; } #beams i:nth-child(2) { --x: 94%; --r: 21deg; }
 #beams.sweep i:nth-child(1) { animation: left 1.9s cubic-bezier(.3, 0, .15, 1); } #beams.sweep i:nth-child(2) { animation: right 1.9s cubic-bezier(.3, 0, .15, 1); }
@@ -461,7 +461,7 @@ footer button { color: var(--ink); font-size: 15px; }
       : [['hot', ev.byPromo, 'по ссылкам промоутеров'], ['pale', self, 'без промоутеров'], ['seat', ph === 'before' && ev.total ? Math.max(0, ev.total - ev.tickets) : 0, 'свободно']]).filter(k => k[1]);
 
     $('title').textContent = ev.title;
-    $('when').textContent = [ev.start && fmt(ev.start, { weekday: 'long', day: 'numeric', month: 'long' }) + ' в ' + fmt(ev.start, { hour: '2-digit', minute: '2-digit' }), ev.place].filter(Boolean).join('. ') + (ev.hidden ? '. Скрыта от гостей' : '');
+    $('when').textContent = [ev.start && fmt(ev.start, { weekday: 'long', day: 'numeric', month: 'long' }) + ' в ' + fmt(ev.start, { hour: '2-digit', minute: '2-digit' }), ev.place.trim().replace(/\s*\n\s*/g, ', ')].filter(Boolean).join('. ') + (ev.hidden ? '. Скрыта от гостей' : '');
     $('cap').textContent = marks ? (ph === 'now' ? 'Уже внутри' : 'Пришло гостей') : (ph === 'after' ? 'Было забронировано билетов' : 'Забронировано билетов' + (ev.total ? ' из ' + num(ev.total) : ''));
     const per = stage(value, kinds, old, first);
     const swatch = { hot: '#ff3b4f', pale: '#ffe4dd', dim: '#5d2430', seat: 'transparent' };
